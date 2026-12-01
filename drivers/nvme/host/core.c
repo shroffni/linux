@@ -660,6 +660,8 @@ bool nvme_change_ctrl_state(struct nvme_ctrl *ctrl,
 	if (!changed)
 		return false;
 
+	nvme_genl_mcast_ctrl_state(ctrl);
+
 	if (new_state == NVME_CTRL_LIVE) {
 		if (old_state == NVME_CTRL_CONNECTING)
 			nvme_stop_failfast_work(ctrl);
@@ -3284,6 +3286,26 @@ static struct nvme_subsystem *__nvme_find_get_subsystem(const char *subsysnqn)
 	return NULL;
 }
 
+struct nvme_ctrl *__nvme_find_get_ctrl(const char *name)
+{
+	struct nvme_subsystem *subsys;
+	struct nvme_ctrl *ctrl;
+
+	mutex_lock(&nvme_subsystems_lock);
+	list_for_each_entry(subsys, &nvme_subsystems, entry) {
+		list_for_each_entry(ctrl, &subsys->ctrls, subsys_entry) {
+			if (!strcmp(dev_name(ctrl->device), name)) {
+				nvme_get_ctrl(ctrl);
+				mutex_unlock(&nvme_subsystems_lock);
+				return ctrl;
+			}
+		}
+	}
+	mutex_unlock(&nvme_subsystems_lock);
+
+	return NULL;
+}
+
 static inline bool nvme_discovery_ctrl(struct nvme_ctrl *ctrl)
 {
 	return ctrl->opts && ctrl->opts->discovery_nqn;
@@ -5592,8 +5614,15 @@ static int __init nvme_core_init(void)
 	result = nvme_init_auth();
 	if (result)
 		goto destroy_ns_chr;
+
+	result = nvme_genl_register_family();
+	if (result)
+		goto exit_auth;
+
 	return 0;
 
+exit_auth:
+	nvme_exit_auth();
 destroy_ns_chr:
 	class_unregister(&nvme_ns_chr_class);
 unregister_generic_ns:
@@ -5616,6 +5645,7 @@ out:
 
 static void __exit nvme_core_exit(void)
 {
+	nvme_genl_unregister_family();
 	nvme_exit_auth();
 	class_unregister(&nvme_ns_chr_class);
 	class_unregister(&nvme_subsys_class);

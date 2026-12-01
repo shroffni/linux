@@ -951,6 +951,10 @@ void nvme_unfreeze(struct nvme_ctrl *ctrl);
 void nvme_wait_freeze(struct nvme_ctrl *ctrl);
 int nvme_wait_freeze_timeout(struct nvme_ctrl *ctrl);
 void nvme_start_freeze(struct nvme_ctrl *ctrl);
+struct nvme_ctrl *__nvme_find_get_ctrl(const char *name);
+int nvme_genl_register_family(void);
+void nvme_genl_unregister_family(void);
+int nvme_genl_mcast_ctrl_state(struct nvme_ctrl *ctrl);
 
 static inline enum req_op nvme_req_op(struct nvme_command *cmd)
 {
